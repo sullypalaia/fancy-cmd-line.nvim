@@ -10,7 +10,7 @@ local cmd_line_popup = require("nui.popup")({
   border = {
     style = "rounded"
   },
-  enter = true,
+  enter = false,
   position = "50%",
   size = { width = 60, height = 1 }
 })
@@ -56,9 +56,39 @@ function M.setup(opts)
 
   --listen to cmdline events to open and close the popup
   vim.ui_attach(ns, { ext_cmdline = true },
-    function(event)
+    function(event, ...)
       if event == "cmdline_show" then
+        local content, pos, firstc, prompt, indent = ...
+
         M.open_cmd_line()
+
+        local chunks = {}
+        for _, chunk in ipairs(content) do
+          chunks[#chunks + 1] = chunk[2]
+        end
+
+        --set the prefix based on the first character of the command line
+        local prefix
+        if firstc == ":" then
+          prefix = "cmd: "
+        elseif firstc == "/" then
+          prefix = "forward search: "
+        else
+          prefix = "backward search: "
+        end
+
+        vim.api.nvim_buf_set_lines(
+          cmd_line_popup.bufnr,
+          0,
+          -1,
+          false,
+          { prefix .. table.concat(chunks) }
+        )
+
+        --redraw after every text update
+        vim.schedule(function()
+          vim.cmd.redraw()
+        end)
       elseif event == "cmdline_hide" then
         M.close_cmd_line()
       end
