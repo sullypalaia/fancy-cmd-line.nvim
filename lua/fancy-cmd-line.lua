@@ -21,10 +21,10 @@ function M.open_cmd_line()
     return
   end
 
-  opened = true
-
   --mount the popup
-  cmd_line_popup:mount()
+  cmd_line_popup:show()
+
+  opened = true
 
   --redraw the screen immediately
   vim.schedule(function() vim.cmd.redraw() end)
@@ -40,7 +40,7 @@ function M.close_cmd_line()
   end
 
   --close the window
-  cmd_line_popup:unmount()
+  cmd_line_popup:hide()
 
   opened = false
 
