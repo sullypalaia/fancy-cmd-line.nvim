@@ -2,7 +2,9 @@ local M = {}
 
 local defaults = {
   animation_duration = 200, -- animation duration in ms
-  animation_offset = 2
+  animation_offset = 2,
+  color = "#5beb92",
+  border_style = "rounded"
 }
 
 local config = vim.deepcopy(defaults)
@@ -14,14 +16,6 @@ local bounce = nil
 
 local last_cmdline = nil
 
-local cmd_line_popup = require("nui.popup")({
-  border = {
-    style = "rounded"
-  },
-  enter = false,
-  position = "50%",
-  size = { width = 60, height = 1 }
-})
 
 local function move_bounce(animation, offset)
   -- Terminal windows move in whole cells; fractional rows are rounded down.
@@ -112,7 +106,7 @@ function M.open_cmd_line()
     return
   end
 
-  --mount the popup
+  --show the popup
   cmd_line_popup:show()
 
   opened = true
@@ -152,6 +146,21 @@ function M.setup(opts)
     and config.animation_duration < math.huge,
     "animation_duration must be a non-negative finite number of milliseconds"
   )
+
+  --set the color of the border for the popup
+  vim.api.nvim_set_hl(0, "BorderColor", { fg = config.color })
+
+  cmd_line_popup = require("nui.popup")({
+    border = {
+      style = config.border_style
+    },
+    enter = false,
+    position = "50%",
+    size = { width = 60, height = 1 },
+    win_options = {
+      winhighlight = "Normal:Normal,FloatBorder:BorderColor"
+    }
+  })
 
   local ns = vim.api.nvim_create_namespace("facy_cmd_line_ns")
 
