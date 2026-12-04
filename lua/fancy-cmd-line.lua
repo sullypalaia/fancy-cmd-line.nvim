@@ -3,8 +3,9 @@ local M = {}
 local defaults = {
   animation_duration = 200, -- animation duration in ms
   animation_offset = 2,
+  message_timeout = 3000,   -- time messages stay visible after sliding in, in ms
   color = "#5beb92",
-  border_style = "rounded"
+  border_style = "rounded",
 }
 
 local config = vim.deepcopy(defaults)
@@ -15,6 +16,7 @@ local opened = false
 local bounce = nil
 
 local last_cmdline = nil
+local messages = nil
 
 
 local function move_bounce(animation, offset)
@@ -146,6 +148,16 @@ function M.setup(opts)
     and config.animation_duration < math.huge,
     "animation_duration must be a non-negative finite number of milliseconds"
   )
+  assert(
+    type(config.message_timeout) == "number"
+    and config.message_timeout >= 0
+    and config.message_timeout < math.huge,
+    "message_timeout must be a non-negative finite number of milliseconds"
+  )
+
+  -- Dispose of old message windows and timers if setup is called again.
+  if messages then messages.close() end
+  messages = require("fancy-cmd-line.messages").new(config)
 
   --set the color of the border for the popup
   vim.api.nvim_set_hl(0, "BorderColor", { fg = config.color })
@@ -164,8 +176,8 @@ function M.setup(opts)
 
   local ns = vim.api.nvim_create_namespace("facy_cmd_line_ns")
 
-  --listen to cmdline events to open and close the popup
-  vim.ui_attach(ns, { ext_cmdline = true },
+  --listen to message events
+  vim.ui_attach(ns, { ext_messages = true },
     function(event, ...)
       if event == "cmdline_show" then
         local content, pos, firstc, prompt, indent = ...
@@ -208,6 +220,14 @@ function M.setup(opts)
         end)
       elseif event == "cmdline_hide" then
         M.close_cmd_line()
+      elseif event == "msg_show" then
+        local kind, content, replace_last, history, append = ...
+        -- Internal messages can arrive in fast events; render on the main loop.
+        local current_messages = messages
+        vim.schedule(function()
+          current_messages.show(content, replace_last, append)
+        end)
+        return true
       end
     end
   )
