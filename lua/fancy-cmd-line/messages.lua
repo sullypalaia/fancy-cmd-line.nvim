@@ -1,6 +1,15 @@
 local M = {}
 
+local error_kinds = {
+  emsg = true, echoerr = true, lua_error = true, rpc_error = true,
+  shell_err = true, shell_ret = true,
+}
+
 function M.new(config)
+  vim.api.nvim_set_hl(0, "FancyCmdLineText", { fg = "#ffffff", ctermfg = 15, default = true })
+  vim.api.nvim_set_hl(0, "FancyCmdLineError", { fg = "#ff5f5f", ctermfg = 203, default = true })
+  vim.api.nvim_set_hl(0, "FancyCmdLineInfo", { fg = "#5beb92", ctermfg = 84, default = true })
+
   local pending, active = {}, nil
   local closed = false
   local show_next
@@ -45,7 +54,7 @@ function M.new(config)
     -- Draw the border in the buffer, as fancy-notifications does, so it clips
     -- together with the text while crossing the left edge of the screen.
     item.buf = vim.api.nvim_create_buf(false, true)
-    local border_ns = vim.api.nvim_create_namespace("fancy-cmd-line-message-border")
+    local message_ns = vim.api.nvim_create_namespace("fancy-cmd-line-message-highlight")
     item.win = vim.api.nvim_open_win(item.buf, false, {
       relative = "editor", row = 0, col = 0,
       width = 1, height = 1,
@@ -57,9 +66,10 @@ function M.new(config)
     vim.wo[item.win].sidescrolloff = 0
     active = item
 
-    local lines, layout_text, layout_width, layout_bottom
+    local lines, layout_text, layout_width, layout_bottom, layout_highlight
     local function layout(width, bottom)
-      if item.text == layout_text and width == layout_width and bottom == layout_bottom then return false end
+      if item.text == layout_text and width == layout_width and bottom == layout_bottom
+        and item.highlight == layout_highlight then return false end
       local source = vim.split(item.text, "\n", { plain = true })
       local bordered = width >= 3 and bottom >= 3
       local text_width = width - (bordered and 2 or 0)
@@ -75,23 +85,25 @@ function M.new(config)
       vim.bo[item.buf].modifiable = true
       vim.api.nvim_buf_set_lines(item.buf, 0, -1, false, lines)
       vim.bo[item.buf].modifiable = false
-      vim.api.nvim_buf_clear_namespace(item.buf, border_ns, 0, -1)
-      if bordered then
-        for row, line in ipairs(lines) do
-          local function highlight(first, last)
-            vim.api.nvim_buf_set_extmark(item.buf, border_ns, row - 1, first, {
-              end_col = last, hl_group = "BorderColor",
-            })
-          end
-          if row == 1 or row == #lines then
-            highlight(0, #line)
-          else
-            highlight(0, #"│")
-            highlight(#line - #"│", #line)
-          end
+      vim.api.nvim_buf_clear_namespace(item.buf, message_ns, 0, -1)
+      for row, line in ipairs(lines) do
+        local function highlight(first, last, group)
+          vim.api.nvim_buf_set_extmark(item.buf, message_ns, row - 1, first, {
+            end_col = last, hl_group = group,
+          })
+        end
+        if not bordered then
+          highlight(0, #line, "FancyCmdLineText")
+        elseif row == 1 or row == #lines then
+          highlight(0, #line, item.highlight)
+        else
+          highlight(0, #"│", item.highlight)
+          highlight(#"│", #line - #"│", "FancyCmdLineText")
+          highlight(#line - #"│", #line, item.highlight)
         end
       end
       layout_text, layout_width, layout_bottom = item.text, width, bottom
+      layout_highlight = item.highlight
       return true
     end
 
@@ -182,28 +194,31 @@ function M.new(config)
   })
 
   return {
-    show = function(content, replace_last, append)
+    show = function(content, replace_last, append, kind)
       if closed then return end
       local chunks = {}
       for _, chunk in ipairs(content) do chunks[#chunks + 1] = chunk[2] end
       local text = table.concat(chunks)
       if text == "" then return end
+      local highlight = error_kinds[kind] and "FancyCmdLineError" or "FancyCmdLineInfo"
 
       -- Progress updates and echon modify the latest message instead of queuing
       -- a second notification. Other messages wait their turn.
       local last = pending[#pending] or active
       if last and (replace_last or append) then
         last.text = append and (last.text .. text) or text
+        -- Appending ordinary text must not turn an existing error green.
+        if not append or last.highlight ~= "FancyCmdLineError" then last.highlight = highlight end
         if last == active then
           if vim.api.nvim_win_is_valid(last.win) then
             last.refresh()
           else
             dismiss()
-            table.insert(pending, 1, { text = last.text })
+            table.insert(pending, 1, { text = last.text, highlight = last.highlight })
           end
         end
       else
-        pending[#pending + 1] = { text = text }
+        pending[#pending + 1] = { text = text, highlight = highlight }
       end
       show_next()
     end,

@@ -225,7 +225,7 @@ function M.setup(opts)
         -- Internal messages can arrive in fast events; render on the main loop.
         local current_messages = messages
         vim.schedule(function()
-          current_messages.show(content, replace_last, append)
+          current_messages.show(content, replace_last, append, kind)
         end)
         return true
       end
