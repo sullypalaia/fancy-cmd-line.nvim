@@ -2,7 +2,7 @@
 
 ## Overview
 
-This plugin provides much nicer, customizable UI for the Neovim command line using nui.nvim and a custom handler for _ext\_cmdline_
+This plugin provides much nicer, customizable UI for the Neovim command line using nui.nvim and a custom handler for _ext\_cmdline_.
 
 Message popups use white text with red borders for errors and green borders for informational messages. Customize the border colors with the `FancyCmdLineError` and `FancyCmdLineInfo` highlight groups, and the text color with `FancyCmdLineText`.
 
